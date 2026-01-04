@@ -10,4 +10,17 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    host: true, // 允许局域网访问
+    proxy: {
+      '/api/v1': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+      },
+      '/static': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+      }
+    }
+  }
 })

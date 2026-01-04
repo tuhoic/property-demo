@@ -5,12 +5,14 @@ import { cn } from '../lib/utils';
 
 interface StatsSidebarProps {
   emotionData: any[];
+  stats: any;
   onSentimentClick?: (sentiment: string | null) => void;
   activeSentiment?: string | null;
 }
 
 const StatsSidebar: React.FC<StatsSidebarProps> = ({ 
   emotionData, 
+  stats,
   onSentimentClick,
   activeSentiment 
 }) => {
@@ -29,11 +31,13 @@ const StatsSidebar: React.FC<StatsSidebarProps> = ({
             <TrendingUp size={14} className="text-emerald-400" /> 服务健康指数
           </h3>
           <div className="flex items-baseline gap-2">
-            <span className="text-6xl font-black text-white tracking-tighter group-hover:text-blue-400 transition-colors duration-500">88.5</span>
+            <span className="text-6xl font-black text-white tracking-tighter group-hover:text-blue-400 transition-colors duration-500">
+              {stats?.health_score || '00.0'}
+            </span>
             <span className="text-slate-500 text-lg font-bold">/100</span>
           </div>
           <div className="mt-3 inline-flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 rounded-lg text-[10px] text-emerald-400 font-bold border border-emerald-500/20">
-            <Activity size={12} /> 较昨日 +12.4%
+            <Activity size={12} /> 较昨日 {stats?.health_trend || '+0.0%'}
           </div>
           <div className="mt-6 space-y-2">
             <div className="flex justify-between text-[10px] font-bold text-slate-500 uppercase tracking-widest">
@@ -43,7 +47,7 @@ const StatsSidebar: React.FC<StatsSidebarProps> = ({
             <div className="h-2.5 bg-slate-800/50 rounded-full overflow-hidden p-0.5 border border-slate-700/30">
               <motion.div 
                 initial={{ width: 0 }}
-                animate={{ width: '88.5%' }}
+                animate={{ width: `${stats?.health_score || 0}%` }}
                 transition={{ duration: 1.5, ease: "easeOut" }}
                 className="h-full bg-gradient-to-r from-blue-600 via-blue-400 to-emerald-400 rounded-full shadow-[0_0_15px_rgba(59,130,246,0.5)]"
               ></motion.div>
@@ -81,10 +85,12 @@ const StatsSidebar: React.FC<StatsSidebarProps> = ({
                     onClick={() => onSentimentClick?.(activeSentiment === entry.name ? null : entry.name)}
                     className={cn(
                       "hover:opacity-80 transition-all cursor-pointer outline-none filter drop-shadow-[0_0_8px_rgba(0,0,0,0.5)]",
-                      activeSentiment === entry.name ? "opacity-100 scale-110" : "opacity-40"
+                      !activeSentiment || activeSentiment === entry.name ? "opacity-100" : "opacity-30"
                     )}
                     style={{ 
-                      filter: `drop-shadow(0 0 12px ${entry.color}${activeSentiment === entry.name ? '80' : '40'})`,
+                      filter: `drop-shadow(0 0 12px ${entry.color}${!activeSentiment || activeSentiment === entry.name ? '80' : '20'})`,
+                      transform: activeSentiment === entry.name ? 'scale(1.05)' : 'scale(1)',
+                      transition: 'all 0.3s ease'
                     }}
                   />
                 ))}
@@ -98,14 +104,21 @@ const StatsSidebar: React.FC<StatsSidebarProps> = ({
                   boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)',
                   color: '#fff'
                 }}
-                itemStyle={{fontSize: '11px', fontWeight: 'bold'}}
-                formatter={(value: number) => [`${value}%`, '占比']}
+                itemStyle={{fontSize: '11px', fontWeight: 'bold', color: '#fff'}}
+                formatter={(value?: number) => [`${value ?? 0}%`, '占比']}
               />
             </PieChart>
           </ResponsiveContainer>
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="text-3xl font-black text-white">{activeSentiment ? emotionData.find(d => d.name === activeSentiment)?.value : '75'}%</span>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">{activeSentiment ? `${activeSentiment}占比` : '积极情绪'}</span>
+            <span className="text-3xl font-black text-white">
+              {activeSentiment 
+                ? emotionData.find(d => d.name === activeSentiment)?.value 
+                : (emotionData.find(d => d.name === '积极')?.value || '0')}
+              %
+            </span>
+            <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">
+              {activeSentiment ? `${activeSentiment}占比` : '积极情绪'}
+            </span>
           </div>
         </div>
         <div className="space-y-3 mt-4 overflow-y-auto custom-scrollbar flex-1 min-h-0">

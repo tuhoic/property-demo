@@ -1,23 +1,12 @@
-import { MapPin, User, Activity, ZoomIn, ZoomOut, Maximize, ChevronDown, Filter } from 'lucide-react';
+import { MapPin, User, ZoomIn, ZoomOut, Maximize, ChevronDown, Filter } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useMemo } from 'react';
 import { cn } from '../lib/utils';
-
-interface Employee {
-  id: string;
-  name: string;
-  role: string;
-  status: string;
-  color: string;
-  avatar: string;
-  trajectory: { x: number; y: number; time: string; label: string }[];
-  currentPos: { x: number; y: number };
-  distance: string;
-}
+import type { Employee } from '../api/services';
 
 interface TrajectoryMapProps {
   employees: Employee[];
-  currentEmployee: Employee;
+  currentEmployee: Employee | null;
   onEmployeeSelect: (employee: Employee) => void;
 }
 
@@ -25,25 +14,53 @@ const TrajectoryMap: React.FC<TrajectoryMapProps> = ({ employees, currentEmploye
   const [zoom, setZoom] = useState(1);
   const [filterRole, setFilterRole] = useState<string>('全部');
 
+  const safeCurrentEmployee = useMemo(() => {
+    if (!currentEmployee) return null;
+    
+    const color = currentEmployee.color || '#3b82f6';
+    const trajectory = currentEmployee.trajectory || [
+      { 
+        x: currentEmployee.currentPos?.x || currentEmployee.location?.x || 50, 
+        y: currentEmployee.currentPos?.y || currentEmployee.location?.y || 50, 
+        time: '现在', 
+        label: '当前位置' 
+      }
+    ];
+    const currentPos = currentEmployee.currentPos || currentEmployee.location || { x: 50, y: 50 };
+    
+    return {
+      ...currentEmployee,
+      color,
+      trajectory,
+      currentPos,
+      distance: currentEmployee.distance || '0m'
+    };
+  }, [currentEmployee]);
+
   const roles = useMemo(() => {
     return ['全部', ...Array.from(new Set(employees.map(e => e.role)))];
   }, [employees]);
 
   const filteredEmployees = useMemo(() => {
-    if (filterRole === '全部') return employees;
-    return employees.filter(e => e.role === filterRole);
+    const emps = filterRole === '全部' ? employees : employees.filter(e => e.role === filterRole);
+    return emps.map(emp => ({
+      ...emp,
+      color: emp.color || '#3b82f6'
+    }));
   }, [employees, filterRole]);
 
   const handleZoomIn = () => setZoom(prev => Math.min(prev + 0.2, 3));
   const handleZoomOut = () => setZoom(prev => Math.max(prev - 0.2, 0.5));
   const handleResetZoom = () => setZoom(1);
 
+  if (!safeCurrentEmployee) return null;
+
   return (
     <div className="col-span-12 lg:col-span-6 bg-slate-900/50 backdrop-blur-xl rounded-3xl border border-slate-800 relative p-5 flex flex-col shadow-2xl hover:border-slate-700 transition-all duration-700 overflow-hidden group">
       {/* Decorative Glow */}
       <div 
         className="absolute top-0 right-0 w-64 h-64 blur-[100px] opacity-20 pointer-events-none transition-colors duration-1000"
-        style={{ backgroundColor: currentEmployee.color }}
+        style={{ backgroundColor: safeCurrentEmployee.color }}
       ></div>
 
       <div className="flex justify-between items-center mb-4 px-2 relative z-10">
@@ -51,7 +68,7 @@ const TrajectoryMap: React.FC<TrajectoryMapProps> = ({ employees, currentEmploye
           <h3 className="text-slate-400 text-[10px] flex items-center gap-2 font-black uppercase tracking-[0.2em]">
             <MapPin size={14} className="text-red-500 animate-bounce" /> 数字孪生 · 实时追踪
           </h3>
-          <p className="text-slate-500 text-[10px] mt-0.5 font-medium italic">活跃人员定位系统 v2.4</p>
+          <p className="text-slate-500 text-[10px] mt-0.5 font-medium italic">活跃人员定位系统</p>
         </div>
         
         <div className="flex items-center gap-3">
@@ -139,64 +156,92 @@ const TrajectoryMap: React.FC<TrajectoryMapProps> = ({ employees, currentEmploye
 
           <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full p-4 overflow-visible">
             <defs>
-              <filter id="glow">
-                <feGaussianBlur stdDeviation="1.5" result="coloredBlur"/>
-                <feMerge>
-                  <feMergeNode in="coloredBlur"/>
-                  <feMergeNode in="SourceGraphic"/>
-                </feMerge>
+              <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="1.5" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
               </filter>
-              <linearGradient id="lineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                 <stop offset="0%" stopColor={currentEmployee.color} stopOpacity="0" />
-                 <stop offset="100%" stopColor={currentEmployee.color} stopOpacity="1" />
+              <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="transparent" />
+                <stop offset="50%" stopColor="#3b82f6" stopOpacity="0.8" />
+                <stop offset="100%" stopColor="#10b981" stopOpacity="0.8" />
               </linearGradient>
             </defs>
 
             <AnimatePresence mode="wait">
-              <motion.path 
-                key={currentEmployee.id}
-                initial={{ pathLength: 0, opacity: 0 }}
-                animate={{ pathLength: 1, opacity: 1 }}
-                transition={{ duration: 2, ease: "easeInOut" }}
-                d={`M ${currentEmployee.trajectory.map(p => `${p.x},${p.y}`).join(' L ')}`} 
-                stroke={currentEmployee.color}
-                strokeWidth="0.5" 
-                fill="none" 
-                strokeDasharray="1 2"
-                filter="url(#glow)"
-              />
-            </AnimatePresence>
-            
-            {currentEmployee.trajectory.map((p, i) => (
-              <motion.g 
-                key={`${currentEmployee.id}-point-${i}`}
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ delay: i * 0.1 }}
-              >
-                <circle cx={p.x} cy={p.y} r="0.6" fill={currentEmployee.color} opacity="0.4" />
-                <text x={p.x + 2} y={p.y} fill="#475569" fontSize="1.8" className="font-mono font-bold tracking-tighter">{p.time}</text>
-              </motion.g>
-            ))}
+              <g key={safeCurrentEmployee.id}>
+                {/* 渲染路径 */}
+                <motion.path 
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={{ duration: 2, ease: "easeInOut" }}
+                  d={`M ${safeCurrentEmployee.trajectory.map(p => `${p.x},${p.y}`).join(' L ')}`} 
+                  stroke="url(#lineGrad)"
+                  strokeWidth="0.8" 
+                  fill="none" 
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  filter="url(#glow)"
+                />
+                
+                {/* 轨迹上的流光动画 */}
+                <motion.path
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: [0, 1, 0] }}
+                  transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
+                  d={`M ${safeCurrentEmployee.trajectory.map(p => `${p.x},${p.y}`).join(' L ')}`}
+                  fill="none"
+                  stroke="white"
+                  strokeWidth="0.4"
+                  strokeDasharray="2, 10"
+                  filter="url(#glow)"
+                />
 
-            <motion.g
-              key={`${currentEmployee.id}-current`}
-              initial={{ x: currentEmployee.trajectory[0].x, y: currentEmployee.trajectory[0].y }}
-              animate={{ x: currentEmployee.currentPos.x, y: currentEmployee.currentPos.y }}
-              transition={{ duration: 3, ease: "anticipate" }}
-            >
-              <circle 
-                r="2.5" 
-                fill={currentEmployee.color} 
-                className="animate-pulse" 
-                style={{filter: `drop-shadow(0 0 12px ${currentEmployee.color})`}}
-              />
-              <circle r="6" fill={currentEmployee.color} fillOpacity="0.15" className="animate-[ping_3s_ease-in-out_infinite]" />
-              <motion.g initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }}>
-                 <rect x="4" y="-8" width="20" height="6" rx="1" fill="rgba(15, 23, 42, 0.8)" className="backdrop-blur-md border border-slate-700" />
-                 <text x="6" y="-3.5" fill="white" fontSize="2.5" className="font-bold">实时</text>
-              </motion.g>
-            </motion.g>
+                {/* 渲染节点 */}
+                {safeCurrentEmployee.trajectory.map((p, i) => (
+                  <motion.g 
+                    key={`point-${i}`}
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ delay: i * 0.1 }}
+                    className="group/node cursor-pointer"
+                  >
+                    <circle 
+                      cx={p.x} cy={p.y} r="0.8" 
+                      fill={i === safeCurrentEmployee.trajectory.length - 1 ? "#10b981" : "#3b82f6"} 
+                      className="shadow-xl"
+                    />
+                    <circle cx={p.x} cy={p.y} r="3" fill="transparent" className="group-hover/node:fill-blue-500/10 transition-colors" />
+                    <text 
+                      x={p.x + 2} y={p.y + 1} 
+                      fill="#475569" fontSize="1.5" 
+                      className="font-mono font-bold tracking-tighter opacity-0 group-hover/node:opacity-100 transition-opacity pointer-events-none"
+                    >
+                      {p.time} · {p.label}
+                    </text>
+                  </motion.g>
+                ))}
+
+                {/* 当前位置指示器 */}
+                <motion.g
+                  initial={{ x: safeCurrentEmployee.trajectory[0].x, y: safeCurrentEmployee.trajectory[0].y }}
+                  animate={{ x: safeCurrentEmployee.currentPos.x, y: safeCurrentEmployee.currentPos.y }}
+                  transition={{ duration: 3, ease: "anticipate" }}
+                >
+                  <motion.circle 
+                    r="3" 
+                    fill={safeCurrentEmployee.color} 
+                    animate={{ scale: [1, 1.5, 1], opacity: [0.8, 0.4, 0.8] }}
+                    transition={{ duration: 2, repeat: Infinity }}
+                    style={{filter: `drop-shadow(0 0 8px ${safeCurrentEmployee.color})`}}
+                  />
+                  <circle r="6" fill={safeCurrentEmployee.color} fillOpacity="0.1" className="animate-[ping_3s_ease-in-out_infinite]" />
+                  <motion.g initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }}>
+                     <rect x="4" y="-8" width="18" height="6" rx="1" fill="rgba(15, 23, 42, 0.8)" className="backdrop-blur-md border border-slate-700" />
+                     <text x="6" y="-4" fill="white" fontSize="2.5" className="font-black uppercase tracking-tighter">LIVE</text>
+                  </motion.g>
+                </motion.g>
+              </g>
+            </AnimatePresence>
           </svg>
         </motion.div>
 
@@ -218,7 +263,7 @@ const TrajectoryMap: React.FC<TrajectoryMapProps> = ({ employees, currentEmploye
                   onClick={() => onEmployeeSelect(emp)}
                   className={cn(
                     "p-2 rounded-xl transition-all flex flex-col items-center gap-1 min-w-[4.5rem] relative group/btn",
-                    currentEmployee.id === emp.id 
+                    safeCurrentEmployee.id === emp.id 
                       ? 'bg-blue-600/20 border border-blue-500/50 shadow-[0_0_15px_rgba(59,130,246,0.2)] scale-105' 
                       : 'hover:bg-slate-800/60 opacity-60 hover:opacity-100'
                   )}
@@ -227,15 +272,15 @@ const TrajectoryMap: React.FC<TrajectoryMapProps> = ({ employees, currentEmploye
                     className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-black text-white border-2 transition-all duration-500 shadow-lg"
                     style={{ 
                       backgroundColor: emp.color, 
-                      borderColor: currentEmployee.id === emp.id ? '#3b82f6' : 'transparent',
-                      boxShadow: currentEmployee.id === emp.id ? `0 0 12px ${emp.color}60` : 'none'
+                      borderColor: safeCurrentEmployee.id === emp.id ? '#3b82f6' : 'transparent',
+                      boxShadow: safeCurrentEmployee.id === emp.id ? `0 0 12px ${emp.color}60` : 'none'
                     }}
                   >
                     {/* {emp.avatar} */}
                   </div>
                   <span className={cn(
                     "text-[9px] font-black tracking-tight whitespace-nowrap",
-                    currentEmployee.id === emp.id ? "text-blue-400" : "text-slate-400"
+                    safeCurrentEmployee.id === emp.id ? "text-blue-400" : "text-slate-400"
                   )}>{emp.name}</span>
                 </button>
               ))}
@@ -245,29 +290,29 @@ const TrajectoryMap: React.FC<TrajectoryMapProps> = ({ employees, currentEmploye
               <div className="flex items-center gap-4">
                 <div 
                   className="w-12 h-12 rounded-xl flex items-center justify-center text-white shadow-2xl transition-all duration-700 relative overflow-hidden group-hover/info:scale-110"
-                  style={{background: `linear-gradient(135deg, ${currentEmployee.color}, #0f172a)`}}
+                  style={{background: `linear-gradient(135deg, ${safeCurrentEmployee.color}, #0f172a)`}}
                 >
                   <User size={24} className="relative z-10" />
                   <div className="absolute inset-0 bg-white/10 opacity-0 group-hover/info:opacity-100 transition-opacity"></div>
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black tracking-tight text-white">{currentEmployee.name}</span>
-                    <span className="text-[8px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider" style={{backgroundColor: `${currentEmployee.color}20`, color: currentEmployee.color, border: `1px solid ${currentEmployee.color}40`}}>
-                      {currentEmployee.status}
+                    <span className="text-xs font-black tracking-tight text-white">{safeCurrentEmployee.name}</span>
+                    <span className="text-[8px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider" style={{backgroundColor: `${safeCurrentEmployee.color}20`, color: safeCurrentEmployee.color, border: `1px solid ${safeCurrentEmployee.color}40`}}>
+                      {safeCurrentEmployee.status}
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500 mt-0.5 font-bold flex items-center gap-1.5">
-                     {currentEmployee.role} 
+                     {safeCurrentEmployee.role} 
                      <span className="w-1 h-1 rounded-full bg-slate-800"></span>
-                     ID: {currentEmployee.id}
+                     ID: {safeCurrentEmployee.id}
                   </div>
                 </div>
               </div>
               <div className="text-right">
                 <div className="text-[8px] text-slate-600 uppercase font-black tracking-[0.2em] mb-0.5">累计覆盖</div>
-                <div className="text-2xl font-black font-mono tracking-tighter" style={{color: currentEmployee.color}}>
-                  {currentEmployee.distance}
+                <div className="text-2xl font-black font-mono tracking-tighter" style={{color: safeCurrentEmployee.color}}>
+                  {safeCurrentEmployee.distance}
                 </div>
               </div>
             </div>
